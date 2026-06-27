@@ -1,0 +1,56 @@
+services:
+  # PostgreSQL 17 Database
+  postgres:
+    image: postgres:17-alpine
+    container_name: saas-todo-postgres
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      POSTGRES_DB: todo_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Go Backend Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: saas-todo-backend
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PORT: "8081"
+      DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=password dbname=todo_db sslmode=disable"
+      USE_POSTGRES: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/routes.go:/app/routes.go:ro
+      - ./backend/main.go:/app/main.go:ro
+
+  # Next.js Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: saas-todo-frontend
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8081
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/src:/app/src:ro
+
+volumes:
+  postgres_data:
